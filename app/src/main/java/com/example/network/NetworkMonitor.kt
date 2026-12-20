@@ -28,7 +28,8 @@ class NetworkMonitor(context: Context) {
             network: Network,
             networkCapabilities: NetworkCapabilities
         ) {
-            SafeUrlValidator.vpnTransportActive = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            SafeUrlValidator.vpnTransportActive = hasAnyVpnTransport(connectivityManager) ||
+                networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
             _isOnline.value = hasUsableInternet(networkCapabilities)
         }
     }
@@ -51,16 +52,28 @@ class NetworkMonitor(context: Context) {
 
     private fun checkCurrentConnectivity(): Boolean {
         val cm = connectivityManager ?: return false
+        val vpnActive = hasAnyVpnTransport(cm)
         val active = cm.activeNetwork ?: run {
-            SafeUrlValidator.vpnTransportActive = false
+            SafeUrlValidator.vpnTransportActive = vpnActive
             return false
         }
         val caps = cm.getNetworkCapabilities(active) ?: run {
-            SafeUrlValidator.vpnTransportActive = false
+            SafeUrlValidator.vpnTransportActive = vpnActive
             return false
         }
-        SafeUrlValidator.vpnTransportActive = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        SafeUrlValidator.vpnTransportActive = vpnActive || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
         return hasUsableInternet(caps)
+    }
+
+    private fun hasAnyVpnTransport(cm: ConnectivityManager?): Boolean {
+        if (cm == null) return false
+        return runCatching {
+            @Suppress("DEPRECATION")
+            cm.allNetworks.any { net ->
+                val caps = cm.getNetworkCapabilities(net) ?: return@any false
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }
+        }.getOrDefault(false)
     }
 
     private fun hasUsableInternet(caps: NetworkCapabilities): Boolean {

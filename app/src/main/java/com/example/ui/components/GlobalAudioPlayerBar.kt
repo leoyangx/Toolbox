@@ -1,26 +1,37 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,13 +42,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Bedtime
@@ -46,6 +57,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
@@ -66,14 +78,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,6 +95,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -101,11 +113,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.togetherWith
+import com.example.audio.AudioParsers
 import com.example.service.AudioRepeatMode
 import com.example.service.BackgroundMediaController
 import com.example.service.BackgroundMediaUiState
 import com.example.service.MediaPlaybackMode
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 
 @Composable
@@ -185,7 +200,6 @@ fun MiniAudioPlayerBar(
                             .padding(start = 10.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Artwork thumbnail or equalizer emblem
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
@@ -271,8 +285,8 @@ fun MiniAudioPlayerBar(
                                     state.isBuffering -> "正在缓冲音频流…"
                                     state.sleepTimerRemainingSec != null ->
                                         "${state.subtitle.ifBlank { "后台播放中" }} · 定时 ${BackgroundMediaController.formatDurationMs(state.sleepTimerRemainingSec * 1000L)}"
-                                    state.isPaused -> "已暂停 · 左右滑动可切歌"
-                                    else -> state.subtitle.ifBlank { "点击展开沉浸式播放器" }
+                                    state.isPaused -> "已暂停"
+                                    else -> state.subtitle.ifBlank { "正在播放" }
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.72f),
@@ -351,18 +365,27 @@ private enum class UtilityDrawer {
     NONE, SPEED, SLEEP
 }
 
+/**
+ * Flagship full-screen edge-to-edge audio player overlay with:
+ * - Animated aurora + blurred artwork ambient backdrop (no half-sheet popup chrome)
+ * - Clean swipe-down to dismiss gesture & proper BackHandler hierarchy
+ * - Locked proportional stage layout (Vinyl with live lyric preview / Synced Lyrics / Studio EQ)
+ * - Tap-to-expand Full-Screen Immersive Lyrics mode
+ * - Floating glass Speed & Sleep Timer popover
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun NowPlayingBottomSheet(
     state: BackgroundMediaUiState,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    visible: Boolean = true
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // 0 = 封面(黑胶), 1 = 歌词, 2 = 音效
     var stageMode by remember { mutableIntStateOf(0) }
+    var showFullscreenLyrics by remember { mutableStateOf(false) }
     var openUtility by remember { mutableStateOf(UtilityDrawer.NONE) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showRemainingTime by remember { mutableStateOf(false) }
@@ -372,50 +395,104 @@ fun NowPlayingBottomSheet(
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
 
+    // Reset transient sub-overlays when closing the full-screen player
+    LaunchedEffect(visible) {
+        if (!visible) {
+            showFullscreenLyrics = false
+            openUtility = UtilityDrawer.NONE
+            showQueueSheet = false
+            dismissDragY = 0f
+        }
+    }
+
+    LaunchedEffect(transientNotice) {
+        if (!transientNotice.isNullOrBlank()) {
+            kotlinx.coroutines.delay(2800L)
+            transientNotice = null
+        }
+    }
+
     val primaryAmbient by animateColorAsState(
         targetValue = Color(state.primaryColorArgb),
-        animationSpec = tween(700),
-        label = "sheet_primary"
+        animationSpec = tween(750),
+        label = "player_primary"
     )
     val accentAmbient by animateColorAsState(
         targetValue = Color(state.accentColorArgb),
-        animationSpec = tween(700),
-        label = "sheet_accent"
+        animationSpec = tween(750),
+        label = "player_accent"
     )
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = null,
-        containerColor = Color(0xFF0E0F17)
+    val activeLyricText = remember(state.lrcLines, state.positionMs) {
+        val idx = AudioParsers.findActiveLyricIndex(state.lrcLines, state.positionMs)
+        state.lrcLines.getOrNull(idx)?.text
+    }
+
+    val dragCornerRadius by animateDpAsState(
+        targetValue = if (dismissDragY > 12f) 28.dp else 0.dp,
+        animationSpec = tween(140),
+        label = "dismiss_corner"
+    )
+
+    val likeScale by animateFloatAsState(
+        targetValue = if (state.isCurrentLiked) 1.15f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "like_pop"
+    )
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(240)),
+        exit = slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(200))
     ) {
+        BackHandler(enabled = true) {
+            when {
+                openUtility != UtilityDrawer.NONE -> openUtility = UtilityDrawer.NONE
+                showFullscreenLyrics -> showFullscreenLyrics = false
+                else -> onDismiss()
+            }
+        }
+
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .graphicsLayer {
-                    translationY = dismissDragY.coerceAtLeast(0f) * 0.45f
+                    translationY = dismissDragY.coerceAtLeast(0f) * 0.65f
                 }
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            primaryAmbient.copy(alpha = 0.92f),
-                            primaryAmbient.copy(alpha = 0.45f),
-                            Color(0xFF0D0E16)
-                        )
-                    )
-                )
+                .clip(RoundedCornerShape(topStart = dragCornerRadius, topEnd = dragCornerRadius))
+                .pointerInput(Unit) {
+                    // Consume background touches so nothing beneath receives clicks
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent()
+                        }
+                    }
+                }
+                .testTag("fullscreen_music_player")
         ) {
+            // Dynamic Multi-Layer Ambient Backdrop
+            AmbientPlayerBackdrop(
+                artworkBitmap = state.artworkBitmap,
+                primaryColor = primaryAmbient,
+                accentColor = accentAmbient,
+                isPlaying = state.isPlaying
+            )
+
+            // Main Locked Full-Screen Player Layout
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 12.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(top = 6.dp, bottom = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Swipe-down dismissable handle + Top Header
-                Column(
+                // Swipe-down dismissable top header
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .pointerInput(Unit) {
@@ -428,7 +505,7 @@ fun NowPlayingBottomSheet(
                                     }
                                 },
                                 onDragEnd = {
-                                    if (dismissDragY > 140f) {
+                                    if (dismissDragY > 150f) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         dismissDragY = 0f
                                         onDismiss()
@@ -438,36 +515,25 @@ fun NowPlayingBottomSheet(
                                 }
                             )
                         },
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                        },
                         modifier = Modifier
-                            .width(42.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.36f))
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Top Header: Source + Audio Quality Badge + Collapse
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .minimumInteractiveComponentSize()
+                            .testTag("player_collapse_button")
                     ) {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onDismiss()
-                            },
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "收起播放器",
-                                tint = Color.White
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "收起播放器",
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -478,23 +544,27 @@ fun NowPlayingBottomSheet(
                         } else {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.14f)
+                                color = Color.White.copy(alpha = 0.10f),
+                                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.12f))
                             ) {
                                 Text(
                                     text = state.sourceLabel.ifBlank {
-                                        if (state.mode == MediaPlaybackMode.TTS) "TTS 朗读" else "音频播放"
+                                        if (state.mode == MediaPlaybackMode.TTS) "TTS 朗读" else "本地曲库"
                                     },
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.3.sp
+                                    ),
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
                                 )
                             }
                         }
                         if (state.audioFormatLabel.isNotBlank() && state.audioFormatLabel != "LIVE") {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = accentAmbient.copy(alpha = 0.28f),
-                                border = BorderStroke(0.8.dp, accentAmbient.copy(alpha = 0.65f))
+                                color = accentAmbient.copy(alpha = 0.22f),
+                                border = BorderStroke(0.7.dp, accentAmbient.copy(alpha = 0.55f))
                             ) {
                                 Text(
                                     text = state.audioFormatLabel,
@@ -509,31 +579,51 @@ fun NowPlayingBottomSheet(
                         }
                     }
 
-                    Spacer(modifier = Modifier.size(48.dp))
+                    if (state.queue.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showQueueSheet = true
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("player_top_queue_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                contentDescription = "播放队列",
+                                tint = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(48.dp))
+                    }
                 }
-                }
+
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // Segmented Mode Switcher: 封面 / 歌词 / 音效
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.1f),
-                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f))
+                    color = Color.White.copy(alpha = 0.08f),
+                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.12f))
                 ) {
                     Row(
                         modifier = Modifier.padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         listOf("封面", "歌词", "音效").forEachIndexed { idx, label ->
                             val selected = stageMode == idx
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent)
+                                    .background(if (selected) Color.White.copy(alpha = 0.20f) else Color.Transparent)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         stageMode = idx
                                     }
-                                    .padding(horizontal = 18.dp, vertical = 7.dp)
+                                    .padding(horizontal = 20.dp, vertical = 6.dp)
                                     .testTag("player_stage_tab_$idx"),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -542,472 +632,664 @@ fun NowPlayingBottomSheet(
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     ),
-                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.68f)
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.62f)
                                 )
                             }
                         }
                     }
                 }
 
-                // Main Stage Area
-                AnimatedContent(
-                    targetState = stageMode,
-                    transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
-                    label = "stage_content"
-                ) { mode ->
-                    when (mode) {
-                        0 -> VinylArtworkStage(
-                            trackKey = state.activeUtteranceId ?: state.title,
-                            bitmap = state.artworkBitmap,
-                            primaryColor = primaryAmbient,
-                            accentColor = accentAmbient,
-                            isPlaying = state.isPlaying,
-                            isLive = state.isLive,
-                            canSwipeSkip = state.queue.size > 1,
-                            onSwipeNext = { BackgroundMediaController.skipToNext(context) },
-                            onSwipePrevious = { BackgroundMediaController.skipToPrevious(context) }
-                        )
-                        1 -> SyncedLyricsView(
-                            lines = state.lrcLines,
-                            positionMs = state.positionMs,
-                            accentColor = accentAmbient,
-                            hasActiveTrack = state.activeUtteranceId != null,
-                            onNotice = { transientNotice = it }
-                        )
-                        else -> StudioEqualizerPanel(accentColor = accentAmbient)
-                    }
-                }
+                Spacer(modifier = Modifier.height(8.dp))
 
-                // Transient notice for lyrics import etc.
-                if (!transientNotice.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = accentAmbient.copy(alpha = 0.26f),
-                        modifier = Modifier.fillMaxWidth()
+                // Main Center Stage occupying all remaining vertical breathing room
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    AnimatedContent(
+                        targetState = stageMode,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        label = "stage_content",
+                        modifier = Modifier.fillMaxSize()
+                    ) { mode ->
+                        when (mode) {
+                            0 -> VinylArtworkStage(
+                                trackKey = state.activeUtteranceId ?: state.title,
+                                bitmap = state.artworkBitmap,
+                                primaryColor = primaryAmbient,
+                                accentColor = accentAmbient,
+                                isPlaying = state.isPlaying,
+                                isLive = state.isLive,
+                                canSwipeSkip = state.queue.size > 1,
+                                currentLyricText = activeLyricText,
+                                onTapLyricPreview = { showFullscreenLyrics = true },
+                                onSwipeNext = { BackgroundMediaController.skipToNext(context) },
+                                onSwipePrevious = { BackgroundMediaController.skipToPrevious(context) }
+                            )
+                            1 -> SyncedLyricsView(
+                                lines = state.lrcLines,
+                                positionMs = state.positionMs,
+                                accentColor = accentAmbient,
+                                hasActiveTrack = state.activeUtteranceId != null,
+                                onNotice = { transientNotice = it },
+                                isFullscreen = false,
+                                onRequestFullscreen = { showFullscreenLyrics = true }
+                            )
+                            else -> StudioEqualizerPanel(accentColor = accentAmbient)
+                        }
+                    }
+
+                    // Transient pill notice (lyrics imported / matched)
+                    this@Column.AnimatedVisibility(
+                        visible = !transientNotice.isNullOrBlank(),
+                        enter = fadeIn(tween(180)) + slideInVertically { -it / 2 },
+                        exit = fadeOut(tween(180)) + slideOutVertically { -it / 2 },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFF141622).copy(alpha = 0.88f),
+                            border = BorderStroke(0.7.dp, accentAmbient.copy(alpha = 0.6f)),
+                            shadowElevation = 6.dp
                         ) {
                             Text(
-                                text = transientNotice!!,
+                                text = transientNotice.orEmpty(),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                             )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Lower Control Deck: Track Meta + Progress + Transport + Utility Dock
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Track Title + Subtitle + Animated Heart Button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = state.title,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 23.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-0.3).sp
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                                modifier = Modifier.basicMarquee()
+                            )
+                            Text(
+                                text = state.subtitle.ifBlank { state.sourceLabel },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                                color = Color.White.copy(alpha = 0.68f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (state.activeUtteranceId != null && state.mode != MediaPlaybackMode.TTS) {
                             IconButton(
-                                onClick = { transientNotice = null }
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    BackgroundMediaController.toggleLikeTrack(context, state.activeUtteranceId)
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("player_like_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "关闭提示",
-                                    tint = Color.White.copy(alpha = 0.8f),
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = if (state.isCurrentLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = if (state.isCurrentLiked) "取消喜欢" else "喜欢此曲目",
+                                    tint = if (state.isCurrentLiked) Color(0xFFFF5E84) else Color.White.copy(alpha = 0.80f),
+                                    modifier = Modifier
+                                        .size(27.dp)
+                                        .graphicsLayer {
+                                            scaleX = likeScale
+                                            scaleY = likeScale
+                                        }
                                 )
                             }
                         }
                     }
-                }
 
-                // Track Title + Subtitle + Heart Like button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = state.title,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = state.subtitle.ifBlank { state.sourceLabel },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.7f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (state.activeUtteranceId != null && state.mode != MediaPlaybackMode.TTS) {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                BackgroundMediaController.toggleLikeTrack(context, state.activeUtteranceId)
-                            },
-                            modifier = Modifier.testTag("player_like_button")
+                    if (!state.errorMessage.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFB3261E).copy(alpha = 0.45f),
+                            border = BorderStroke(0.6.dp, Color(0xFFFF8A80).copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = if (state.isCurrentLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = if (state.isCurrentLiked) "取消喜欢" else "喜欢此曲目",
-                                tint = if (state.isCurrentLiked) Color(0xFFFF5E84) else Color.White.copy(alpha = 0.8f),
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (!state.errorMessage.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFB3261E).copy(alpha = 0.45f),
-                        border = BorderStroke(0.6.dp, Color(0xFFFF8A80).copy(alpha = 0.5f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = state.errorMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
-
-                // Progress Slider / Live Status Card
-                if (state.canSeek) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        val liveFraction = (state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L).toFloat())
-                            .coerceIn(0f, 1f)
-                        Slider(
-                            value = if (dragging) dragFraction else liveFraction,
-                            onValueChange = {
-                                dragging = true
-                                dragFraction = it
-                            },
-                            onValueChangeFinished = {
-                                val targetMs = (dragFraction * state.durationMs).toLong()
-                                BackgroundMediaController.seekTo(targetMs)
-                                dragging = false
-                            },
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
-                                activeTrackColor = Color.White,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.24f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("player_progress_slider")
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            val shownMs = if (dragging) (dragFraction * state.durationMs).toLong() else state.positionMs
                             Text(
-                                text = BackgroundMediaController.formatDurationMs(shownMs),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.72f)
-                            )
-                            Text(
-                                text = if (showRemainingTime) {
-                                    "-" + BackgroundMediaController.formatDurationMs((state.durationMs - shownMs).coerceAtLeast(0L))
-                                } else {
-                                    BackgroundMediaController.formatDurationMs(state.durationMs)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.72f),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { showRemainingTime = !showRemainingTime }
-                                    .padding(horizontal = 4.dp)
-                            )
-                        }
-                    }
-                } else if (state.isLive) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White.copy(alpha = 0.08f),
-                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Radio,
-                                contentDescription = null,
-                                tint = accentAmbient,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (state.isBuffering) "正在连接全球直播流…" else "实时广播中 · 熄屏后台不断连",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.9f)
-                            )
-                        }
-                    }
-                }
-
-                // Pro Transport Row: Shuffle · Prev · Play/Pause · Next · Repeat
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            BackgroundMediaController.toggleShuffle()
-                        },
-                        modifier = Modifier.testTag("player_shuffle_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shuffle,
-                            contentDescription = if (state.isShuffle) "已开启随机播放" else "开启随机播放",
-                            tint = if (state.isShuffle) accentAmbient else Color.White.copy(alpha = 0.62f)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            BackgroundMediaController.skipToPrevious(context)
-                        },
-                        enabled = state.queue.isNotEmpty(),
-                        modifier = Modifier.testTag("player_prev_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipPrevious,
-                            contentDescription = "上一首",
-                            tint = if (state.queue.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.3f),
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-
-                    FilledIconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            BackgroundMediaController.togglePlayPause(context)
-                        },
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = Color.White,
-                            contentColor = Color(0xFF10121A)
-                        ),
-                        modifier = Modifier
-                            .size(68.dp)
-                            .testTag("player_play_pause_button")
-                    ) {
-                        if (state.isBuffering) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp),
-                                strokeWidth = 2.5.dp,
-                                color = Color(0xFF10121A)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = when {
-                                    state.mode == MediaPlaybackMode.TTS -> Icons.Rounded.Stop
-                                    state.isPlaying -> Icons.Rounded.Pause
-                                    else -> Icons.Rounded.PlayArrow
-                                },
-                                contentDescription = if (state.isPlaying) "暂停" else "播放",
-                                modifier = Modifier.size(36.dp)
+                                text = state.errorMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                             )
                         }
                     }
 
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            BackgroundMediaController.skipToNext(context)
-                        },
-                        enabled = state.queue.isNotEmpty(),
-                        modifier = Modifier.testTag("player_next_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = "下一首",
-                            tint = if (state.queue.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.3f),
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            BackgroundMediaController.cycleRepeatMode()
-                        },
-                        modifier = Modifier.testTag("player_repeat_button")
-                    ) {
-                        Icon(
-                            imageVector = if (state.repeatMode == AudioRepeatMode.ONE) {
-                                Icons.Rounded.RepeatOne
-                            } else {
-                                Icons.Rounded.Repeat
-                            },
-                            contentDescription = "循环模式：${state.repeatMode.label}",
-                            tint = if (state.repeatMode == AudioRepeatMode.OFF) {
-                                Color.White.copy(alpha = 0.62f)
-                            } else {
-                                accentAmbient
-                            }
-                        )
-                    }
-                }
-
-                // Bottom Utility Dock
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                    // Slim Precision Progress Slider / Live Status
                     if (state.canSeek) {
-                        IconButton(
-                            onClick = { BackgroundMediaController.skipByMs(-15_000L) },
-                            modifier = Modifier.testTag("player_rewind_15s_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Replay10,
-                                contentDescription = "快退 15 秒",
-                                tint = Color.White.copy(alpha = 0.8f)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            val liveFraction = (state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L).toFloat())
+                                .coerceIn(0f, 1f)
+                            val shownMs = if (dragging) (dragFraction * state.durationMs).toLong() else state.positionMs
+
+                            Slider(
+                                value = if (dragging) dragFraction else liveFraction,
+                                onValueChange = {
+                                    dragging = true
+                                    dragFraction = it
+                                },
+                                onValueChangeFinished = {
+                                    val targetMs = (dragFraction * state.durationMs).toLong()
+                                    BackgroundMediaController.seekTo(targetMs)
+                                    dragging = false
+                                },
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = Color.White,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                                ),
+                                thumb = {
+                                    val thumbSize by animateDpAsState(
+                                        targetValue = if (dragging) 16.dp else 11.dp,
+                                        animationSpec = tween(120),
+                                        label = "progress_thumb"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(thumbSize)
+                                            .shadow(4.dp, CircleShape)
+                                            .clip(CircleShape)
+                                            .background(Color.White)
+                                    )
+                                },
+                                track = { sliderState ->
+                                    val frac = sliderState.value.coerceIn(0f, 1f)
+                                    val barHeight by animateDpAsState(
+                                        targetValue = if (dragging) 6.dp else 3.5.dp,
+                                        animationSpec = tween(120),
+                                        label = "progress_track"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(barHeight)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.20f))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(frac)
+                                                .height(barHeight)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.horizontalGradient(
+                                                        listOf(Color.White.copy(alpha = 0.88f), Color.White)
+                                                    )
+                                                )
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(26.dp)
+                                    .testTag("player_progress_slider")
                             )
-                        }
-                    }
-                    if (!state.isLive) {
-                        UtilityDockChip(
-                            icon = Icons.Rounded.Speed,
-                            label = "${state.speechRate}×",
-                            active = openUtility == UtilityDrawer.SPEED || kotlin.math.abs(state.speechRate - 1f) > 0.05f,
-                            accentColor = accentAmbient,
-                            onClick = {
-                                openUtility = if (openUtility == UtilityDrawer.SPEED) UtilityDrawer.NONE else UtilityDrawer.SPEED
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = BackgroundMediaController.formatDurationMs(shownMs),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontSize = 11.5.sp
+                                    ),
+                                    color = Color.White.copy(alpha = 0.66f)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showRemainingTime = !showRemainingTime }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    Text(
+                                        text = if (showRemainingTime) {
+                                            "-" + BackgroundMediaController.formatDurationMs((state.durationMs - shownMs).coerceAtLeast(0L))
+                                        } else {
+                                            BackgroundMediaController.formatDurationMs(state.durationMs)
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFeatureSettings = "tnum",
+                                            fontSize = 11.5.sp
+                                        ),
+                                        color = Color.White.copy(alpha = 0.66f)
+                                    )
+                                }
                             }
-                        )
-                    }
-                    UtilityDockChip(
-                        icon = Icons.Rounded.Bedtime,
-                        label = state.sleepTimerRemainingSec?.let {
-                            BackgroundMediaController.formatDurationMs(it * 1000L)
-                        } ?: "定时",
-                        active = openUtility == UtilityDrawer.SLEEP || state.sleepTimerRemainingSec != null,
-                        accentColor = accentAmbient,
-                        onClick = {
-                            openUtility = if (openUtility == UtilityDrawer.SLEEP) UtilityDrawer.NONE else UtilityDrawer.SLEEP
                         }
-                    )
-                    if (state.queue.isNotEmpty()) {
-                        UtilityDockChip(
-                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                            label = "队列 ${state.queue.size}",
-                            active = showQueueSheet,
+                    } else if (state.isLive) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White.copy(alpha = 0.08f),
+                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.12f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Radio,
+                                    contentDescription = null,
+                                    tint = accentAmbient,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (state.isBuffering) "正在连接全球直播流…" else "实时广播中",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.9f)
+                                )
+                            }
+                        }
+                    }
+
+                    // Flagship Transport Controls
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TransportToggleIcon(
+                            active = state.isShuffle,
                             accentColor = accentAmbient,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showQueueSheet = true
+                                BackgroundMediaController.toggleShuffle()
                             },
-                            testTag = "player_queue_toggle_button"
-                        )
-                    }
-                    if (state.canSeek) {
-                        IconButton(
-                            onClick = { BackgroundMediaController.skipByMs(30_000L) },
-                            modifier = Modifier.testTag("player_forward_30s_button")
+                            testTag = "player_shuffle_button"
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Forward30,
-                                contentDescription = "快进 30 秒",
-                                tint = Color.White.copy(alpha = 0.8f)
+                                imageVector = Icons.Rounded.Shuffle,
+                                contentDescription = if (state.isShuffle) "已开启随机播放" else "开启随机播放",
+                                tint = if (state.isShuffle) Color.White else Color.White.copy(alpha = 0.56f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                BackgroundMediaController.skipToPrevious(context)
+                            },
+                            enabled = state.queue.isNotEmpty(),
+                            modifier = Modifier
+                                .size(54.dp)
+                                .testTag("player_prev_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipPrevious,
+                                contentDescription = "上一首",
+                                tint = if (state.queue.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.28f),
+                                modifier = Modifier.size(38.dp)
+                            )
+                        }
+
+                        FilledIconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                BackgroundMediaController.togglePlayPause(context)
+                            },
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = Color.White,
+                                contentColor = Color(0xFF0E1018)
+                            ),
+                            modifier = Modifier
+                                .size(72.dp)
+                                .shadow(
+                                    elevation = if (state.isPlaying) 18.dp else 8.dp,
+                                    shape = CircleShape,
+                                    ambientColor = accentAmbient,
+                                    spotColor = accentAmbient
+                                )
+                                .testTag("player_play_pause_button")
+                        ) {
+                            if (state.isBuffering) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    strokeWidth = 2.6.dp,
+                                    color = Color(0xFF0E1018)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = when {
+                                        state.mode == MediaPlaybackMode.TTS -> Icons.Rounded.Stop
+                                        state.isPlaying -> Icons.Rounded.Pause
+                                        else -> Icons.Rounded.PlayArrow
+                                    },
+                                    contentDescription = if (state.isPlaying) "暂停" else "播放",
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                BackgroundMediaController.skipToNext(context)
+                            },
+                            enabled = state.queue.isNotEmpty(),
+                            modifier = Modifier
+                                .size(54.dp)
+                                .testTag("player_next_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = "下一首",
+                                tint = if (state.queue.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.28f),
+                                modifier = Modifier.size(38.dp)
+                            )
+                        }
+
+                        TransportToggleIcon(
+                            active = state.repeatMode != AudioRepeatMode.OFF,
+                            accentColor = accentAmbient,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                BackgroundMediaController.cycleRepeatMode()
+                            },
+                            testTag = "player_repeat_button"
+                        ) {
+                            Icon(
+                                imageVector = if (state.repeatMode == AudioRepeatMode.ONE) {
+                                    Icons.Rounded.RepeatOne
+                                } else {
+                                    Icons.Rounded.Repeat
+                                },
+                                contentDescription = "循环模式：${state.repeatMode.label}",
+                                tint = if (state.repeatMode == AudioRepeatMode.OFF) {
+                                    Color.White.copy(alpha = 0.56f)
+                                } else {
+                                    Color.White
+                                },
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
-                }
 
-                // Expandable Utility Drawer
-                AnimatedVisibility(visible = openUtility != UtilityDrawer.NONE) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color.White.copy(alpha = 0.07f),
-                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f)),
-                        modifier = Modifier.fillMaxWidth()
+                    // Bottom Utility Dock
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.padding(14.dp)) {
-                            when (openUtility) {
-                                UtilityDrawer.SPEED -> {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            text = "播放倍速",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = Color.White
-                                        )
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
-                                                val selected = kotlin.math.abs(state.speechRate - spd) < 0.05f
-                                                FilterChip(
-                                                    selected = selected,
-                                                    onClick = { BackgroundMediaController.setSpeechRate(spd) },
-                                                    label = { Text("${spd}×") },
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        containerColor = Color.White.copy(alpha = 0.08f),
-                                                        labelColor = Color.White,
-                                                        selectedContainerColor = accentAmbient,
-                                                        selectedLabelColor = Color.White
-                                                    )
-                                                )
-                                            }
-                                        }
-                                    }
+                        if (state.canSeek) {
+                            IconButton(
+                                onClick = { BackgroundMediaController.skipByMs(-15_000L) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("player_rewind_15s_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Replay10,
+                                    contentDescription = "快退 15 秒",
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        if (!state.isLive) {
+                            UtilityDockChip(
+                                icon = Icons.Rounded.Speed,
+                                label = "${state.speechRate}×",
+                                active = openUtility == UtilityDrawer.SPEED || abs(state.speechRate - 1f) > 0.05f,
+                                accentColor = accentAmbient,
+                                onClick = {
+                                    openUtility = if (openUtility == UtilityDrawer.SPEED) UtilityDrawer.NONE else UtilityDrawer.SPEED
                                 }
-                                UtilityDrawer.SLEEP -> {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            text = state.sleepTimerRemainingSec?.let {
-                                                "睡眠定时（剩余 ${BackgroundMediaController.formatDurationMs(it * 1000L)}）"
-                                            } ?: "睡眠定时关闭",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = Color.White
-                                        )
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            listOf(null to "关闭", 15 to "15分", 30 to "30分", 45 to "45分", 60 to "60分").forEach { (mins, label) ->
-                                                val active = if (mins == null) {
-                                                    state.sleepTimerRemainingSec == null
-                                                } else {
-                                                    state.sleepTimerRemainingSec != null &&
-                                                        state.sleepTimerRemainingSec in ((mins - 1) * 60 + 1)..(mins * 60)
-                                                }
-                                                FilterChip(
-                                                    selected = active,
-                                                    onClick = { BackgroundMediaController.setSleepTimerMinutes(mins) },
-                                                    label = { Text(label) },
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        containerColor = Color.White.copy(alpha = 0.08f),
-                                                        labelColor = Color.White,
-                                                        selectedContainerColor = accentAmbient,
-                                                        selectedLabelColor = Color.White
-                                                    )
-                                                )
-                                            }
-                                        }
-                                    }
+                            )
+                        }
+
+                        UtilityDockChip(
+                            icon = Icons.Rounded.Bedtime,
+                            label = state.sleepTimerRemainingSec?.let {
+                                BackgroundMediaController.formatDurationMs(it * 1000L)
+                            } ?: "定时",
+                            active = openUtility == UtilityDrawer.SLEEP || state.sleepTimerRemainingSec != null,
+                            accentColor = accentAmbient,
+                            onClick = {
+                                openUtility = if (openUtility == UtilityDrawer.SLEEP) UtilityDrawer.NONE else UtilityDrawer.SLEEP
+                            }
+                        )
+
+                        UtilityDockChip(
+                            icon = Icons.Rounded.Lyrics,
+                            label = "歌词",
+                            active = stageMode == 1,
+                            accentColor = accentAmbient,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (state.lrcLines.isNotEmpty() && stageMode == 1) {
+                                    showFullscreenLyrics = true
+                                } else if (state.lrcLines.isNotEmpty()) {
+                                    showFullscreenLyrics = true
+                                } else {
+                                    stageMode = 1
                                 }
-                                UtilityDrawer.NONE -> Unit
+                            },
+                            testTag = "player_lyrics_dock_button"
+                        )
+
+                        if (state.canSeek) {
+                            IconButton(
+                                onClick = { BackgroundMediaController.skipByMs(30_000L) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("player_forward_30s_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Forward30,
+                                    contentDescription = "快进 30 秒",
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
                     }
                 }
             }
+
+            // Floating Glass Popover for Speed & Sleep Timer (doesn't push the player stage)
+            AnimatedVisibility(
+                visible = openUtility != UtilityDrawer.NONE,
+                enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 2 },
+                exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 2 },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.36f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { openUtility = UtilityDrawer.NONE },
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color(0xFF171926).copy(alpha = 0.96f),
+                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
+                        shadowElevation = 12.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 20.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = when (openUtility) {
+                                        UtilityDrawer.SPEED -> "播放倍速"
+                                        UtilityDrawer.SLEEP -> state.sleepTimerRemainingSec?.let {
+                                            "睡眠定时 · 剩余 ${BackgroundMediaController.formatDurationMs(it * 1000L)}"
+                                        } ?: "睡眠定时关闭"
+                                        UtilityDrawer.NONE -> ""
+                                    },
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                                IconButton(
+                                    onClick = { openUtility = UtilityDrawer.NONE },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "关闭",
+                                        tint = Color.White.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                when (openUtility) {
+                                    UtilityDrawer.SPEED -> {
+                                        listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
+                                            val selected = abs(state.speechRate - spd) < 0.05f
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = { BackgroundMediaController.setSpeechRate(spd) },
+                                                label = { Text("${spd}×") },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    containerColor = Color.White.copy(alpha = 0.08f),
+                                                    labelColor = Color.White,
+                                                    selectedContainerColor = accentAmbient,
+                                                    selectedLabelColor = Color.White
+                                                )
+                                            )
+                                        }
+                                    }
+                                    UtilityDrawer.SLEEP -> {
+                                        listOf(null to "关闭", 15 to "15分", 30 to "30分", 45 to "45分", 60 to "60分").forEach { (mins, label) ->
+                                            val active = if (mins == null) {
+                                                state.sleepTimerRemainingSec == null
+                                            } else {
+                                                state.sleepTimerRemainingSec != null &&
+                                                    state.sleepTimerRemainingSec in ((mins - 1) * 60 + 1)..(mins * 60)
+                                            }
+                                            FilterChip(
+                                                selected = active,
+                                                onClick = { BackgroundMediaController.setSleepTimerMinutes(mins) },
+                                                label = { Text(label) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    containerColor = Color.White.copy(alpha = 0.08f),
+                                                    labelColor = Color.White,
+                                                    selectedContainerColor = accentAmbient,
+                                                    selectedLabelColor = Color.White
+                                                )
+                                            )
+                                        }
+                                    }
+                                    UtilityDrawer.NONE -> Unit
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Dedicated Full-Screen Immersive Lyrics Overlay
+            AnimatedVisibility(
+                visible = showFullscreenLyrics,
+                enter = fadeIn(tween(240)) + scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.94f),
+                exit = fadeOut(tween(180)) + scaleOut(tween(200), targetScale = 0.95f)
+            ) {
+                FullScreenLyricsOverlay(
+                    state = state,
+                    primaryAmbient = primaryAmbient,
+                    accentAmbient = accentAmbient,
+                    onNotice = { transientNotice = it },
+                    onExit = { showFullscreenLyrics = false }
+                )
+            }
         }
     }
 
-    if (showQueueSheet && state.queue.isNotEmpty()) {
+    if (visible && showQueueSheet && state.queue.isNotEmpty()) {
         QueueBottomSheet(
             state = state,
             primaryAmbient = primaryAmbient,
             accentColor = accentAmbient,
             onDismiss = { showQueueSheet = false }
+        )
+    }
+}
+
+@Composable
+private fun TransportToggleIcon(
+    active: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit,
+    testTag: String,
+    icon: @Composable () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable { onClick() }
+            .padding(6.dp)
+            .testTag(testTag)
+    ) {
+        icon()
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(if (active) accentColor else Color.Transparent)
         )
     }
 }
@@ -1023,9 +1305,10 @@ private fun UtilityDockChip(
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = if (active) accentColor.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.09f),
-        border = BorderStroke(0.6.dp, if (active) accentColor.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.14f)),
+        color = if (active) accentColor.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
+        border = BorderStroke(0.6.dp, if (active) accentColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f)),
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(999.dp))
             .clickable { onClick() }
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)

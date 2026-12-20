@@ -11,6 +11,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -311,15 +312,9 @@ fun ToolboxApp(
         }
     }
 
-    if (showNowPlayingSheet && mediaState.hasActiveMedia) {
-        NowPlayingBottomSheet(
-            state = mediaState,
-            onDismiss = { showNowPlayingSheet = false }
-        )
-    }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 600.dp
+    Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavRail = maxWidth >= 600.dp
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -1086,5 +1081,12 @@ fun ToolboxApp(
                 }
             }
         }
+        }
+
+        NowPlayingBottomSheet(
+            state = mediaState,
+            onDismiss = { showNowPlayingSheet = false },
+            visible = showNowPlayingSheet && mediaState.hasActiveMedia
+        )
     }
 }

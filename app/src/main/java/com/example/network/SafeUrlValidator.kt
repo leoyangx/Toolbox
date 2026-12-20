@@ -125,10 +125,22 @@ object SafeUrlValidator {
      * when resolving valid public domain names:
      * - 127.0.0.0/8 excluding exact loopback 127.0.0.1
      * - 198.18.0.0/15 (RFC 2544 benchmarking range reused by TUN fake-ip DNS)
+     * Also unwraps IPv4-mapped IPv6 addresses (::ffff:a.b.c.d) returned on dual-stack Android networks.
      */
     fun isLikelyVpnFakeIp(address: InetAddress): Boolean {
-        if (address !is Inet4Address) return false
-        val b = address.address
+        val v4: Inet4Address = when (address) {
+            is Inet4Address -> address
+            is Inet6Address -> {
+                val bytes = address.address
+                val isV4Mapped = (0..9).all { bytes[it].toInt() == 0 } &&
+                    (bytes[10].toInt() and 0xFF) == 0xFF &&
+                    (bytes[11].toInt() and 0xFF) == 0xFF
+                if (!isV4Mapped) return false
+                InetAddress.getByAddress(bytes.copyOfRange(12, 16)) as? Inet4Address ?: return false
+            }
+            else -> return false
+        }
+        val b = v4.address
         val b0 = b[0].toInt() and 0xFF
         val b1 = b[1].toInt() and 0xFF
         val b2 = b[2].toInt() and 0xFF

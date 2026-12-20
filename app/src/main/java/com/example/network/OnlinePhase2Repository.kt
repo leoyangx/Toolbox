@@ -398,6 +398,8 @@ class OnlinePhase2Repository(
 
         runCatching {
             val safeFollowClient = baseRepo.safeUserUrlClient.newBuilder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(12, TimeUnit.SECONDS)
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .build()
@@ -411,6 +413,11 @@ class OnlinePhase2Repository(
                 if (items.isEmpty()) throw IllegalStateException("未解析到 RSS/Atom 文章条目")
                 items
             }
+        }.recoverCatching { err ->
+            throw IllegalStateException(
+                NetworkErrorFormatter.toUserMessage(err, fallback = "订阅源拉取失败，请检查网络或地址后重试"),
+                err
+            )
         }
     }
 

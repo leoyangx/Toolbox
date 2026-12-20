@@ -788,4 +788,69 @@ class ToolboxLogicTest {
         assertEquals(1, gbkParsed.size)
         assertEquals("依然爱你", gbkParsed[0].text)
     }
+
+    @Test
+    fun rssFakeIpAndChineseErrorFormatting() {
+        val fakeIpUser = java.net.InetAddress.getByAddress(byteArrayOf(127, 17, 53, 147.toByte()))
+        val mappedFakeIpBytes = ByteArray(16).apply {
+            this[10] = 0xFF.toByte()
+            this[11] = 0xFF.toByte()
+            this[12] = 127
+            this[13] = 17
+            this[14] = 53
+            this[15] = 147.toByte()
+        }
+        val mappedFakeIp = java.net.InetAddress.getByAddress(mappedFakeIpBytes)
+        val mappedLoopbackBytes = ByteArray(16).apply {
+            this[10] = 0xFF.toByte()
+            this[11] = 0xFF.toByte()
+            this[12] = 127
+            this[13] = 0
+            this[14] = 0
+            this[15] = 1
+        }
+        val mappedLoopback = java.net.InetAddress.getByAddress(mappedLoopbackBytes)
+
+        assertTrue(SafeUrlValidator.isLikelyVpnFakeIp(fakeIpUser))
+        assertTrue(SafeUrlValidator.isLikelyVpnFakeIp(mappedFakeIp))
+        assertFalse(SafeUrlValidator.isLikelyVpnFakeIp(mappedLoopback))
+        assertTrue(
+            SafeUrlValidator.validateResolvedAddresses("hnrss.org", listOf(fakeIpUser), allowFakeIpForDomain = true).isSuccess
+        )
+        assertTrue(
+            SafeUrlValidator.validateResolvedAddresses("hnrss.org", listOf(mappedFakeIp), allowFakeIpForDomain = true).isSuccess
+        )
+        assertTrue(
+            SafeUrlValidator.validateResolvedAddresses("127.17.53.147", listOf(fakeIpUser), allowFakeIpForDomain = true).isFailure
+        )
+        assertTrue(
+            SafeUrlValidator.validateResolvedAddresses("hnrss.org", listOf(mappedLoopback), allowFakeIpForDomain = true).isFailure
+        )
+
+        val resetMsg = com.example.network.NetworkErrorFormatter.toUserMessage(
+            java.net.SocketException("Connection reset")
+        )
+        assertTrue(resetMsg.contains("重置"))
+        assertFalse(resetMsg.equals("Connection reset", ignoreCase = true))
+
+        val timeoutMsg = com.example.network.NetworkErrorFormatter.toUserMessage(
+            java.net.SocketTimeoutException("timeout")
+        )
+        assertTrue(timeoutMsg.contains("超时"))
+
+        val sslMsg = com.example.network.NetworkErrorFormatter.toUserMessage(
+            javax.net.ssl.SSLHandshakeException("Handshake failed")
+        )
+        assertTrue(sslMsg.contains("握手失败"))
+
+        val http403 = com.example.network.NetworkErrorFormatter.toUserMessage(
+            IllegalStateException("HTTP 403")
+        )
+        assertTrue(http403.contains("403"))
+
+        val preserved = com.example.network.NetworkErrorFormatter.toUserMessage(
+            java.net.UnknownHostException("已拦截内网或保留 IP 地址（127.0.0.1）")
+        )
+        assertEquals("已拦截内网或保留 IP 地址（127.0.0.1）", preserved)
+    }
 }
