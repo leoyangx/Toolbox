@@ -1030,7 +1030,8 @@ fun ToolboxApp(
                                 isFavorite = isFav,
                                 hapticEnabled = uiState.hapticEnabled,
                                 onBack = onBack,
-                                onToggleFavorite = onFav
+                                onToggleFavorite = onFav,
+                                onEnableVpnFakeIpCompat = { viewModel.setVpnFakeIpCompat(true) }
                             )
                             ToolId.ONLINE_MUSIC_SEARCH -> OnlineMusicSearchScreen(
                                 phase2Repo = viewModel.phase2Repo,

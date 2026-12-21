@@ -5,6 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.UnknownHostException
 
 object SafeUrlValidator {
@@ -86,8 +87,35 @@ object SafeUrlValidator {
         return validateResolvedAddresses(
             host = normalizedHost,
             addresses = addresses,
-            allowFakeIpForDomain = allowVpnFakeIp || vpnTransportActive
+            allowFakeIpForDomain = allowVpnFakeIp || vpnTransportActive || hasActiveTunnelInterfaceOrProxy()
         )
+    }
+
+    internal fun hasActiveTunnelInterfaceOrProxy(): Boolean {
+        val hasProxyProp = !System.getProperty("http.proxyHost").isNullOrBlank() ||
+            !System.getProperty("https.proxyHost").isNullOrBlank() ||
+            !System.getProperty("socksProxyHost").isNullOrBlank()
+        if (hasProxyProp) return true
+
+        return runCatching {
+            val ifaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching false
+            while (ifaces.hasMoreElements()) {
+                val iface = ifaces.nextElement()
+                if (!iface.isUp || iface.isLoopback) continue
+                val name = iface.name.lowercase()
+                if (name.startsWith("tun") ||
+                    name.startsWith("utun") ||
+                    name.startsWith("ppp") ||
+                    name.startsWith("wg") ||
+                    name.startsWith("tap") ||
+                    name.contains("clash") ||
+                    name.contains("sing")
+                ) {
+                    return@runCatching true
+                }
+            }
+            false
+        }.getOrDefault(false)
     }
 
     internal fun validateResolvedAddresses(

@@ -105,7 +105,7 @@ fun OnlineMusicSearchScreen(
 
     val tabs = remember {
         listOf(
-            Triple(0, "精选", Icons.Rounded.LibraryMusic) to "audio_tab_local",
+            Triple(0, "曲库", Icons.Rounded.LibraryMusic) to "audio_tab_local",
             Triple(1, "电台", Icons.Rounded.Radio) to "audio_tab_radio",
             Triple(2, "播客", Icons.Rounded.Podcasts) to "audio_tab_podcast",
             Triple(3, "搜曲", Icons.Rounded.MusicNote) to "audio_tab_itunes"
@@ -194,8 +194,6 @@ fun OnlineMusicSearchScreen(
                     0 -> LocalMusicTab(
                         mediaState = mediaState,
                         favoriteStations = favoriteRadioStations,
-                        podcastCount = subscribedPodcasts.size,
-                        onOpenTab = { target -> activeTab = target },
                         onShowMessage = ::showMessage
                     )
                     1 -> RadioBrowserTab(

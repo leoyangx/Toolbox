@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -103,7 +102,6 @@ import com.example.network.RadioStationItem
 import com.example.service.AudioQueueItem
 import com.example.service.BackgroundMediaController
 import com.example.service.BackgroundMediaUiState
-import com.example.ui.components.EqualizerBarsMini
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -220,13 +218,10 @@ private fun LocalAudioTrack.toQueueItem(): AudioQueueItem = AudioQueueItem(
     durationHintMs = durationMs
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LocalMusicTab(
     mediaState: BackgroundMediaUiState,
     favoriteStations: List<RadioStationItem> = emptyList(),
-    podcastCount: Int = 0,
-    onOpenTab: (Int) -> Unit = {},
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -387,178 +382,41 @@ internal fun LocalMusicTab(
         modifier = Modifier
             .fillMaxSize()
             .widthIn(max = 720.dp),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Unified Now-Playing / Ambient Mood Hero
-        if (mediaState.hasActiveMedia) {
-            item {
-                val pColor = Color(mediaState.primaryColorArgb)
-                val aColor = Color(mediaState.accentColorArgb)
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            BackgroundMediaController.togglePlayPause(context)
-                        },
-                    shape = RoundedCornerShape(24.dp),
-                    color = pColor
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(pColor, aColor.copy(alpha = 0.85f), Color(0xFF191C2B))
-                                )
-                            )
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            EqualizerBarsMini(
-                                active = mediaState.isPlaying,
-                                color = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (mediaState.isLive) "正在收听 · 直播氛围" else "正在播放",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.78f)
-                            )
-                            Text(
-                                text = mediaState.title,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = mediaState.subtitle.ifBlank { "轻点暂停或继续" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.72f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White,
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (mediaState.isPlaying) "暂停" else "播放",
-                                    tint = Color(0xFF121520)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Source-Agnostic 2x2 Quick Discovery Bento Grid
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    MusicQuickBentoTile(
-                        title = "我喜欢",
-                        subtitle = if (likedCount > 0) "$likedCount 首心选" else "点亮红心收藏",
-                        icon = Icons.Rounded.Favorite,
-                        accent = Color(0xFFE94D77),
-                        selected = selectedFilter == "我喜欢",
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedFilter = if (selectedFilter == "我喜欢") "全部" else "我喜欢"
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    MusicQuickBentoTile(
-                        title = "最近听过",
-                        subtitle = if (mediaState.recentIds.isNotEmpty()) "${mediaState.recentIds.size} 条足迹" else "探索好声音",
-                        icon = Icons.Rounded.History,
-                        accent = Color(0xFF5A67D8),
-                        selected = selectedFilter == "最近播放",
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedFilter = if (selectedFilter == "最近播放") "全部" else "最近播放"
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    MusicQuickBentoTile(
-                        title = "全球电台",
-                        subtitle = if (favoriteStations.isNotEmpty()) "${favoriteStations.size} 个常听频道" else "免干扰随心听",
-                        icon = Icons.Rounded.Radio,
-                        accent = Color(0xFF0F9D8A),
-                        selected = false,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenTab(1)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    MusicQuickBentoTile(
-                        title = "精选播客",
-                        subtitle = if (podcastCount > 0) "已订阅 $podcastCount 档" else "深度故事电波",
-                        icon = Icons.Rounded.Podcasts,
-                        accent = Color(0xFF8E5AE8),
-                        selected = false,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenTab(2)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        // Quick-Play Favorite Radio Carousel when available
+        // Optional compact row only when the user has actually favorited radio channels
         if (favoriteStations.isNotEmpty()) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(bottom = 4.dp)
+                ) {
                     Text(
                         text = "常听频道",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 2.dp)
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         itemsIndexed(favoriteStations, key = { _, st -> "fav_st_${st.id}" }) { idx, st ->
                             val (sp, sa) = remember(st.id) { LocalArtworkCache.paletteForSeed(st.id + st.name) }
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = Color(sp),
                                 modifier = Modifier
-                                    .width(156.dp)
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .width(142.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val queue = favoriteStations.map { s ->
                                             AudioQueueItem(
                                                 id = "radio_${s.id}",
                                                 title = s.name,
-                                                subtitle = listOfNotNull(s.country.takeIf { it.isNotBlank() }, s.tags.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { "全球电台" },
+                                                subtitle = listOfNotNull(
+                                                    s.country.takeIf { it.isNotBlank() },
+                                                    s.tags.takeIf { it.isNotBlank() }
+                                                ).joinToString(" · ").ifBlank { "全球电台" },
                                                 streamUrl = s.streamUrl,
                                                 sourceLabel = "电台直播",
                                                 isLive = true
@@ -567,31 +425,34 @@ internal fun LocalMusicTab(
                                         BackgroundMediaController.playQueue(context, queue, idx, onShowMessage)
                                     }
                             ) {
-                                Column(
+                                Row(
                                     modifier = Modifier
                                         .background(Brush.linearGradient(listOf(Color(sp), Color(sa))))
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Radio,
                                         contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.9f),
-                                        modifier = Modifier.size(18.dp)
+                                        tint = Color.White.copy(alpha = 0.92f),
+                                        modifier = Modifier.size(16.dp)
                                     )
-                                    Text(
-                                        text = st.name,
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = st.country.ifBlank { "LIVE" },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.78f),
-                                        maxLines = 1
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = st.name,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = st.country.ifBlank { "LIVE" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.76f),
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -854,27 +715,44 @@ internal fun LocalMusicTab(
             }
         }
 
-        // Quick Collection & Folder Filter Carousel
+        // Single-source-of-truth Collection & Folder Filter Chips (with live counts)
         if (allTracks.isNotEmpty()) {
             item {
+                val recentCount = remember(allTracks, mediaState.recentIds) {
+                    val ids = allTracks.map { it.id }.toSet()
+                    mediaState.recentIds.count { it in ids }
+                }
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 2.dp)
                 ) {
                     val quickFilters = listOf("全部", "我喜欢", "最近播放") + folders.filterNot { it in setOf("全部", "我喜欢", "最近播放") }
                     items(quickFilters) { filter ->
+                        val labelText = when (filter) {
+                            "我喜欢" -> if (likedCount > 0) "我喜欢 $likedCount" else "我喜欢"
+                            "最近播放" -> if (recentCount > 0) "最近 $recentCount" else "最近播放"
+                            else -> filter
+                        }
                         FilterChip(
                             selected = selectedFilter == filter,
                             onClick = { selectedFilter = filter },
                             leadingIcon = when (filter) {
                                 "我喜欢" -> {
-                                    { Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                                    {
+                                        Icon(
+                                            Icons.Rounded.Favorite,
+                                            contentDescription = null,
+                                            tint = if (selectedFilter == filter) MaterialTheme.colorScheme.primary else Color(0xFFE94D77),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
                                 }
                                 "最近播放" -> {
                                     { Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(15.dp)) }
                                 }
                                 else -> null
                             },
-                            label = { Text(filter) }
+                            label = { Text(labelText) }
                         )
                     }
                 }
@@ -1004,23 +882,24 @@ private fun LocalTrackRowCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = if (isCurrent) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f)
         } else {
-            MaterialTheme.colorScheme.surface
+            Color.Transparent
         },
-        border = BorderStroke(
-            width = if (isCurrent) 1.2.dp else 0.6.dp,
-            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
-        )
+        border = if (isCurrent) {
+            BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+        } else {
+            null
+        }
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 6.dp, end = 0.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Album Art Thumbnail
@@ -1142,72 +1021,6 @@ private fun LocalTrackRowCard(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MusicQuickBentoTile(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    accent: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = if (selected) 1.2.dp else 0.8.dp,
-            color = if (selected) accent.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(accent.copy(alpha = if (selected) 0.14f else 0.08f), Color.Transparent)
-                    )
-                )
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
