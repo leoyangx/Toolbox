@@ -19,7 +19,10 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import android.graphics.Bitmap
 import com.example.audio.AudioEffectsController
@@ -170,13 +173,23 @@ object BackgroundMediaController {
     private fun ensureExoPlayer(ctx: Context): ExoPlayer {
         exoPlayer?.let { return it }
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("LightToolbox/0.0.1.rc.01 (Android; Media3)")
+            .setUserAgent("LightToolbox/0.0.1.rc.03 (Android; Media3)")
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(12_000)
             .setAllowCrossProtocolRedirects(true)
         val dataSourceFactory = DefaultDataSource.Factory(ctx, httpFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-        val player = ExoPlayer.Builder(ctx)
+        val renderersFactory = object : DefaultRenderersFactory(ctx) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(true)
+                .setEnableAudioTrackPlaybackParams(true)
+                .build()
+        }
+        val player = ExoPlayer.Builder(ctx, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(
                 AudioAttributes.Builder()

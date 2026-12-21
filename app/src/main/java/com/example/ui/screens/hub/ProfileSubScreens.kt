@@ -43,7 +43,7 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -656,18 +656,18 @@ private fun NetworkSecuritySection(
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.VpnKey,
+                    imageVector = Icons.Rounded.Shield,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.secondary
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = "兼容 VPN / Fake-IP 代理模式",
+                        text = "智能域名解析校验",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "允许公网域名经代理返回 127.x.x.x / 198.18.x.x 虚拟地址",
+                        text = "对公网域名启用兼容校验，避免运营商 DNS 异常误判",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -684,7 +684,7 @@ private fun NetworkSecuritySection(
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
 
         Text(
-            text = "安全防护策略：\n• 直连 127.0.0.1、localhost 与私有局域网 IP（如 10.x / 192.168.x）始终会被拦截。\n• 开启 VPN 兼容仅放行通过域名解析出的 Fake-IP 映射，避免代理环境下联网工具误报。\n• XML/RSS 解析已禁用外部实体，防止 XXE 攻击。",
+            text = "安全防护策略：\n• 直连 127.0.0.1、localhost 与私有局域网 IP（如 10.x / 192.168.x）始终会被拦截。\n• 对外部 RSS / HTTP 请求强制校验公网地址，防止 SSRF 内网探测。\n• XML / RSS 解析已禁用外部实体，防止 XXE 攻击。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

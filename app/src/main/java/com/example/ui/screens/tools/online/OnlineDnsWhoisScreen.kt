@@ -156,7 +156,7 @@ fun OnlineDnsWhoisScreen(
                             OutlinedTextField(
                                 value = domainInput,
                                 onValueChange = { domainInput = it },
-                                label = { Text("输入任意域名（如 wikipedia.org）") },
+                                label = { Text("输入任意域名（如 baidu.com）") },
                                 leadingIcon = { Icon(Icons.Rounded.Dns, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier
@@ -178,12 +178,12 @@ fun OnlineDnsWhoisScreen(
                                 FilterChip(
                                     selected = !useGoogleDoH,
                                     onClick = { useGoogleDoH = false },
-                                    label = { Text("Cloudflare 1.1.1.1") }
+                                    label = { Text("阿里 AliDNS") }
                                 )
                                 FilterChip(
                                     selected = useGoogleDoH,
                                     onClick = { useGoogleDoH = true },
-                                    label = { Text("Google 8.8.8.8") }
+                                    label = { Text("腾讯 DNSPod") }
                                 )
                             }
 

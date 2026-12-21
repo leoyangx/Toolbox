@@ -212,8 +212,8 @@ fun ProfileScreen(
             group = SettingsGroup.NETWORK_SECURITY,
             icon = Icons.Rounded.Shield,
             accent = AccentCyan,
-            statusText = if (vpnFakeIpCompat) "VPN 兼容已开启" else "严格公网校验",
-            description = "代理 Fake-IP 兼容与直连内网拦截保护",
+            statusText = if (vpnFakeIpCompat) "公网校验已启用" else "严格公网校验",
+            description = "直连内网拦截与 XML 安全解析保护",
             testTag = "settings_group_network_security"
         ),
         SettingsGroupEntry(

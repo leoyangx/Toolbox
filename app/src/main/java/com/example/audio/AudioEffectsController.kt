@@ -3,6 +3,7 @@ package com.example.audio
 import android.content.Context
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ object AudioEffectsController {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
     private var loadedPrefs = false
 
     private fun ensureLoaded(context: Context?) {
@@ -61,6 +63,9 @@ object AudioEffectsController {
         runCatching {
             virtualizer = Virtualizer(0, sessionId)
         }
+        runCatching {
+            loudnessEnhancer = LoudnessEnhancer(sessionId)
+        }
 
         _state.update { cur ->
             val resizedBands = if (cur.bandLevels.size == bandCount) {
@@ -73,7 +78,7 @@ object AudioEffectsController {
                 }
             }
             cur.copy(
-                available = eqAvailable || bassBoost != null || virtualizer != null,
+                available = eqAvailable || bassBoost != null || virtualizer != null || loudnessEnhancer != null,
                 bandLabels = labels,
                 bandLevels = resizedBands
             )
@@ -102,7 +107,8 @@ object AudioEffectsController {
                 preset = preset,
                 bandLevels = mappedGains,
                 bassBoost = preset.bassBoost,
-                virtualizer = preset.virtualizer
+                virtualizer = preset.virtualizer,
+                loudnessBoost = preset.loudnessBoost
             )
         }
         applyAllEffects()
@@ -136,6 +142,15 @@ object AudioEffectsController {
         ensureLoaded(context)
         _state.update {
             it.copy(enabled = true, preset = EqPreset.CUSTOM, virtualizer = amount.coerceIn(0f, 1f))
+        }
+        applyAllEffects()
+        AudioLibraryPrefs.saveEqState(context, _state.value)
+    }
+
+    fun setLoudnessBoost(context: Context, amount: Float) {
+        ensureLoaded(context)
+        _state.update {
+            it.copy(enabled = true, preset = EqPreset.CUSTOM, loudnessBoost = amount.coerceIn(0f, 1f))
         }
         applyAllEffects()
         AudioLibraryPrefs.saveEqState(context, _state.value)
@@ -179,6 +194,13 @@ object AudioEffectsController {
                 }
             }
         }
+        runCatching {
+            loudnessEnhancer?.let { le ->
+                val targetMb = (cur.loudnessBoost.coerceIn(0f, 1f) * 600f).roundToInt()
+                le.setTargetGain(if (cur.enabled) targetMb else 0)
+                le.enabled = cur.enabled && targetMb > 10
+            }
+        }
     }
 
     fun release() {
@@ -186,8 +208,10 @@ object AudioEffectsController {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
         runCatching { virtualizer?.release() }
+        runCatching { loudnessEnhancer?.release() }
         equalizer = null
         bassBoost = null
         virtualizer = null
+        loudnessEnhancer = null
     }
 }

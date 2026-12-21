@@ -220,10 +220,7 @@ object OnlinePhase2Parsers {
 
     val defaultRssFeeds: List<RssFeedSource> = listOf(
         RssFeedSource("ruanyifeng", "阮一峰的网络日志", "https://www.ruanyifeng.com/blog/atom.xml"),
-        RssFeedSource("kotlin_blog", "Kotlin Blog", "https://blog.jetbrains.com/kotlin/feed/"),
-        RssFeedSource("hn_front", "Hacker News 精选", "https://hnrss.org/frontpage"),
-        RssFeedSource("github_blog", "GitHub Blog", "https://github.blog/feed/"),
-        RssFeedSource("android_blog", "Android Developers", "https://android-developers.googleblog.com/atom.xml")
+        RssFeedSource("kotlin_blog", "Kotlin Blog", "https://blog.jetbrains.com/kotlin/feed/")
     )
 
     fun encodeRssFeeds(list: List<RssFeedSource>): String =

@@ -18,7 +18,9 @@ enum class EqPreset(
     /** 5-band target offsets in [-1.0f..1.0f] mapped to device equalizer range. */
     val bandGains: List<Float>,
     val bassBoost: Float,
-    val virtualizer: Float
+    val virtualizer: Float,
+    /** Gentle loudness/headroom lift in 0.0f..1.0f mapped to 0..600 mB on LoudnessEnhancer. */
+    val loudnessBoost: Float = 0f
 ) {
     FLAT(
         key = "flat",
@@ -26,47 +28,62 @@ enum class EqPreset(
         description = "均衡无染",
         bandGains = listOf(0f, 0f, 0f, 0f, 0f),
         bassBoost = 0f,
-        virtualizer = 0f
+        virtualizer = 0f,
+        loudnessBoost = 0f
+    ),
+    HIFI(
+        key = "hifi",
+        label = "Hi-Fi 润色",
+        description = "通透饱满·低失真",
+        bandGains = listOf(0.22f, 0.06f, 0.0f, 0.18f, 0.28f),
+        bassBoost = 0.22f,
+        virtualizer = 0.24f,
+        loudnessBoost = 0.30f
     ),
     BASS_BOOST(
         key = "bass",
         label = "重低音",
-        description = "澎湃低频",
-        bandGains = listOf(0.75f, 0.45f, 0.05f, 0.1f, 0.2f),
-        bassBoost = 0.65f,
-        virtualizer = 0.2f
+        description = "紧实澎湃不破音",
+        bandGains = listOf(0.48f, 0.30f, 0.0f, 0.10f, 0.18f),
+        bassBoost = 0.45f,
+        virtualizer = 0.18f,
+        loudnessBoost = 0.15f
     ),
     VOCAL(
         key = "vocal",
         label = "人声增强",
         description = "播客/流行清晰",
-        bandGains = listOf(-0.2f, 0.1f, 0.65f, 0.5f, 0.15f),
+        bandGains = listOf(-0.18f, 0.08f, 0.48f, 0.38f, 0.15f),
         bassBoost = 0.05f,
-        virtualizer = 0.15f
+        virtualizer = 0.14f,
+        loudnessBoost = 0.20f
     ),
     POP(
         key = "pop",
         label = "流行",
         description = "明亮动感",
-        bandGains = listOf(0.35f, 0.2f, 0.0f, 0.35f, 0.45f),
-        bassBoost = 0.3f,
-        virtualizer = 0.35f
+        bandGains = listOf(0.28f, 0.14f, 0.0f, 0.26f, 0.34f),
+        bassBoost = 0.25f,
+        virtualizer = 0.28f,
+        loudnessBoost = 0.22f
     ),
     CLASSICAL(
         key = "classical",
         label = "古典",
         description = "宽广声场",
-        bandGains = listOf(0.25f, 0.05f, -0.1f, 0.25f, 0.5f),
-        bassBoost = 0.1f,
-        virtualizer = 0.65f
+        bandGains = listOf(0.20f, 0.04f, -0.08f, 0.20f, 0.38f),
+        bassBoost = 0.10f,
+        virtualizer = 0.50f,
+        loudnessBoost = 0.12f
     ),
     LATE_NIGHT(
         key = "night",
         label = "深夜柔和",
         description = "温润不刺耳",
-        bandGains = listOf(0.2f, 0.1f, -0.05f, -0.25f, -0.45f),
-        bassBoost = 0.2f,
-        virtualizer = 0.3f
+        bandGains = listOf(0.18f, 0.08f, -0.04f, -0.22f, -0.38f),
+        bassBoost = 0.18f,
+        virtualizer = 0.22f,
+        loudnessBoost = 0.18f
     ),
     CUSTOM(
         key = "custom",
@@ -74,12 +91,13 @@ enum class EqPreset(
         description = "手动调音",
         bandGains = listOf(0f, 0f, 0f, 0f, 0f),
         bassBoost = 0f,
-        virtualizer = 0f
+        virtualizer = 0f,
+        loudnessBoost = 0f
     );
 
     companion object {
         val selectablePresets: List<EqPreset> = listOf(
-            FLAT, BASS_BOOST, VOCAL, POP, CLASSICAL, LATE_NIGHT
+            FLAT, HIFI, BASS_BOOST, VOCAL, POP, CLASSICAL, LATE_NIGHT
         )
 
         fun fromKey(key: String?): EqPreset =
@@ -95,7 +113,8 @@ data class AudioEffectState(
     val bandLevels: List<Float> = listOf(0f, 0f, 0f, 0f, 0f),
     val bandLabels: List<String> = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz"),
     val bassBoost: Float = 0f,
-    val virtualizer: Float = 0f
+    val virtualizer: Float = 0f,
+    val loudnessBoost: Float = 0f
 )
 
 @Serializable
@@ -267,6 +286,7 @@ object AudioLibraryPrefs {
     private const val KEY_EQ_BANDS = "eq_bands"
     private const val KEY_BASS_BOOST = "eq_bass_boost"
     private const val KEY_VIRTUALIZER = "eq_virtualizer"
+    private const val KEY_LOUDNESS_BOOST = "eq_loudness_boost"
     private const val KEY_LYRICS_PREFIX = "lrc_"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -324,6 +344,7 @@ object AudioLibraryPrefs {
             .putString(KEY_EQ_BANDS, state.bandLevels.joinToString(","))
             .putFloat(KEY_BASS_BOOST, state.bassBoost)
             .putFloat(KEY_VIRTUALIZER, state.virtualizer)
+            .putFloat(KEY_LOUDNESS_BOOST, state.loudnessBoost)
             .apply()
     }
 
@@ -338,7 +359,8 @@ object AudioLibraryPrefs {
             preset = preset,
             bandLevels = bands,
             bassBoost = p.getFloat(KEY_BASS_BOOST, preset.bassBoost),
-            virtualizer = p.getFloat(KEY_VIRTUALIZER, preset.virtualizer)
+            virtualizer = p.getFloat(KEY_VIRTUALIZER, preset.virtualizer),
+            loudnessBoost = p.getFloat(KEY_LOUDNESS_BOOST, preset.loudnessBoost)
         )
     }
 }

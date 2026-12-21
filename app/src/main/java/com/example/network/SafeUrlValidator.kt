@@ -134,7 +134,7 @@ object SafeUrlValidator {
         if (blocked != null) {
             return Result.failure(
                 IllegalArgumentException(
-                    "已拦截内网或保留 IP 地址（${blocked.hostAddress}）。若您开启了 VPN / 代理 Fake-IP 模式，请在「我的 → 兼容 VPN / Fake-IP」中确认已启用"
+                    "已拦截内网或保留 IP 地址（${blocked.hostAddress}），请确认输入的是有效的公网域名或地址"
                 )
             )
         }

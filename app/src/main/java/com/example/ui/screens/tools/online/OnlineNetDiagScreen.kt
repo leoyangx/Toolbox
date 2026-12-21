@@ -100,7 +100,7 @@ fun OnlineNetDiagScreen(
 
     // Customizable ping hosts & port
     val pingTargets = remember {
-        mutableStateListOf("1.1.1.1", "8.8.8.8", "github.com", "zh.wikipedia.org")
+        mutableStateListOf("223.5.5.5", "114.114.114.114", "www.baidu.com", "www.qq.com")
     }
     var newPingHostInput by rememberSaveable { mutableStateOf("") }
     var portInput by rememberSaveable { mutableStateOf("443") }

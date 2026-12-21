@@ -382,7 +382,7 @@ class OnlinePhase2Repository(
 
         val errDetail = lastError?.message ?: "连接失败"
         Result.failure(
-            IllegalStateException("国家百科数据源连接失败（$errDetail）。请检查网络或代理设置后重试")
+            IllegalStateException("国家百科数据源连接失败（$errDetail）。请检查网络连接或稍后重试")
         )
     }
 

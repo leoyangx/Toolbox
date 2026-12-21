@@ -762,9 +762,11 @@ class ToolboxLogicTest {
         assertEquals("AAC · 128k · 48kHz · LIVE", liveAac)
 
         assertEquals(com.example.audio.EqPreset.BASS_BOOST, com.example.audio.EqPreset.fromKey("bass"))
+        assertEquals(com.example.audio.EqPreset.HIFI, com.example.audio.EqPreset.fromKey("hifi"))
+        assertTrue(com.example.audio.EqPreset.HIFI.loudnessBoost > 0f)
         assertEquals(com.example.audio.EqPreset.LATE_NIGHT, com.example.audio.EqPreset.fromKey("night"))
         assertEquals(com.example.audio.EqPreset.FLAT, com.example.audio.EqPreset.fromKey("unknown_key"))
-        assertEquals(6, com.example.audio.EqPreset.selectablePresets.size)
+        assertEquals(7, com.example.audio.EqPreset.selectablePresets.size)
 
         // UTF-8 BOM + [offset:] tag
         val bomBytes = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +

@@ -543,10 +543,10 @@ private fun OnlineSourcesInfoScreen(
     BackHandler(onBack = onBack)
 
     val sources = listOf(
-        "网络与极客" to "ipwho.is · api.ip.sb · Cloudflare / Google DoH · RDAP",
+        "网络与极客" to "阿里 AliDNS DoH · 腾讯 DNSPod DoH · ipwho.is · api.ip.sb · RDAP",
         "天气与生活" to "Open ER · Frankfurter · Open-Meteo · Nager.Date · Open Food Facts · REST Countries",
-        "阅读与百科" to "MyMemory / LibreTranslate · Wikipedia · Hitokoto · OpenLibrary · Crossref · arXiv · Radio Browser · iTunes",
-        "开源与探索" to "GitHub Public API · npm / PyPI / Maven · OSV.dev · USGS GeoJSON · Hacker News · WhereTheISSAt · SpaceDevs"
+        "阅读与百科" to "国内直连 RSS 源 · Hitokoto · MyMemory · Crossref · arXiv · iTunes · Radio Browser",
+        "开源与探索" to "npm / PyPI / Maven · GitHub Public API · OSV.dev · USGS GeoJSON · SpaceDevs"
     )
 
     Column(
@@ -616,7 +616,7 @@ private fun OnlineSourcesInfoScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = if (isOnline) "当前状态：已联网，所有免密钥接口可用。"
+                                text = if (isOnline) "当前状态：已联网。所有请求均采用直连方式访问公开免密钥接口，部分海外开源接口可能存在波动或访问较慢。"
                                 else if (hasCachedRates) "当前状态：离线，实时汇率可查看上次缓存牌价，其余联网工具需恢复网络后重试。"
                                 else "当前状态：离线，联网工具暂时不可用，您可以随时切回「单机」继续使用。",
                                 style = MaterialTheme.typography.bodySmall,

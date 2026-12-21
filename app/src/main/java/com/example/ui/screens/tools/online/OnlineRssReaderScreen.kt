@@ -282,30 +282,16 @@ fun OnlineRssReaderScreen(
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OnlineErrorCard(errorMsg!!)
-                            if (errorMsg!!.contains("已拦截") && onEnableVpnFakeIpCompat != null && activeFeed != null) {
+                            val cnFeed = feeds.firstOrNull { it.url.contains("ruanyifeng.com") }
+                            if (cnFeed != null && activeFeed?.url != cnFeed.url) {
                                 FilledTonalButton(
                                     onClick = {
-                                        onEnableVpnFakeIpCompat()
-                                        loadFeed(activeFeed.url)
+                                        selectedFeedUrl = cnFeed.url
+                                        loadFeed(cnFeed.url)
                                     },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("rss_enable_vpn_compat_retry")
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("开启 VPN Fake-IP 兼容并重试")
-                                }
-                            } else if (errorMsg!!.contains("重置")) {
-                                val cnFeed = feeds.firstOrNull { it.url.contains("ruanyifeng.com") }
-                                if (cnFeed != null && activeFeed?.url != cnFeed.url) {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            selectedFeedUrl = cnFeed.url
-                                            loadFeed(cnFeed.url)
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("切换至国内直连源：${cnFeed.title}")
-                                    }
+                                    Text("切换至国内直连源：${cnFeed.title}")
                                 }
                             }
                         }

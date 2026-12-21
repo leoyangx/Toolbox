@@ -22,11 +22,11 @@ class OnlineExtraRepository(private val baseRepo: OnlineToolkitRepository) {
         } ?: "A"
         val encodedDomain = URLEncoder.encode(domain, "UTF-8")
         val endpoint = if (useGoogleResolver) {
-            "https://dns.google/resolve?name=$encodedDomain&type=$safeType"
+            "https://doh.pub/dns-query?name=$encodedDomain&type=$safeType"
         } else {
-            "https://cloudflare-dns.com/dns-query?name=$encodedDomain&type=$safeType"
+            "https://dns.alidns.com/resolve?name=$encodedDomain&type=$safeType"
         }
-        val resolverLabel = if (useGoogleResolver) "Google 8.8.8.8 DoH" else "Cloudflare 1.1.1.1 DoH"
+        val resolverLabel = if (useGoogleResolver) "腾讯 DNSPod DoH" else "阿里 AliDNS DoH"
         val res = baseRepo.getString(endpoint, "application/dns-json")
         val parsed = res.getOrNull()?.let {
             OnlineExtraParsers.parseDohDnsJson(it, domain, resolverLabel)

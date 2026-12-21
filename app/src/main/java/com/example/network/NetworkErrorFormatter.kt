@@ -26,7 +26,7 @@ object NetworkErrorFormatter {
         return when {
             lower.contains("connection reset") || lower.contains("reset by peer") ||
                 lower.contains("software caused connection abort") || lower.contains("broken pipe") ->
-                "连接被网络或服务器重置，请检查网络环境（如目标站点需代理访问）后重试"
+                "连接被网络或服务器重置，请确认当前网络可正常访问该站点或稍后重试"
 
             error is SocketTimeoutException || error is InterruptedIOException ||
                 lower.contains("timeout") || lower.contains("timed out") ->

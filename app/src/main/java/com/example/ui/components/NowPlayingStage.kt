@@ -55,6 +55,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MyLocation
@@ -991,9 +992,9 @@ internal fun StudioEqualizerPanel(
                         )
                         Text(
                             text = if (eqState.available) {
-                                "硬件均衡器已连接，即时生效"
+                                "32-bit 浮点输出 · 硬件音效引擎已连接"
                             } else {
-                                "播放音轨后自动绑定（偏好已保存）"
+                                "32-bit 浮点输出 · 播放后自动绑定音效"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.62f)
@@ -1139,15 +1140,24 @@ internal fun StudioEqualizerPanel(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 EffectStrengthRow(
+                    title = "响度增强",
+                    value = eqState.loudnessBoost,
+                    accentColor = accentColor,
+                    icon = Icons.Rounded.GraphicEq,
+                    onChange = { AudioEffectsController.setLoudnessBoost(context, it) }
+                )
+                EffectStrengthRow(
                     title = "低音增强",
                     value = eqState.bassBoost,
                     accentColor = accentColor,
+                    icon = Icons.Rounded.Equalizer,
                     onChange = { AudioEffectsController.setBassBoost(context, it) }
                 )
                 EffectStrengthRow(
                     title = "环绕声场",
                     value = eqState.virtualizer,
                     accentColor = accentColor,
+                    icon = Icons.Rounded.SurroundSound,
                     onChange = { AudioEffectsController.setVirtualizer(context, it) }
                 )
             }
@@ -1160,6 +1170,7 @@ private fun EffectStrengthRow(
     title: String,
     value: Float,
     accentColor: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.SurroundSound,
     onChange: (Float) -> Unit
 ) {
     Row(
@@ -1168,7 +1179,7 @@ private fun EffectStrengthRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Icon(
-            imageVector = Icons.Rounded.SurroundSound,
+            imageVector = icon,
             contentDescription = null,
             tint = accentColor,
             modifier = Modifier.size(16.dp)

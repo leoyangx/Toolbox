@@ -128,7 +128,7 @@ fun OnlineSslCheckScreen(
                             OutlinedTextField(
                                 value = hostInput,
                                 onValueChange = { hostInput = it },
-                                label = { Text("输入 HTTPS 域名（如 github.com）") },
+                                label = { Text("输入 HTTPS 域名（如 baidu.com）") },
                                 leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier
@@ -136,7 +136,7 @@ fun OnlineSslCheckScreen(
                                     .testTag("ssl_host_input")
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("github.com", "wikipedia.org", "cloudflare.com", "google.com").forEach { domain ->
+                                listOf("www.baidu.com", "www.qq.com", "www.aliyun.com", "www.bilibili.com").forEach { domain ->
                                     AssistChip(
                                         onClick = {
                                             hostInput = domain
