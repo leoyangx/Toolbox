@@ -13,6 +13,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -23,6 +24,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import android.graphics.Bitmap
 import com.example.audio.AudioEffectsController
@@ -179,16 +182,43 @@ object BackgroundMediaController {
             .setAllowCrossProtocolRedirects(true)
         val dataSourceFactory = DefaultDataSource.Factory(ctx, httpFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        // Prefer Google's software FLAC decoder (c2.android.flac.decoder) to avoid vendor hardware
+        // codec static/buzzing on 24-bit or high-bitrate FLAC files across OEM ROMs.
+        val flacSafeCodecSelector = MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+            val infos = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                mimeType,
+                requiresSecureDecoder,
+                requiresTunnelingDecoder
+            )
+            if (mimeType.equals(MimeTypes.AUDIO_FLAC, ignoreCase = true) && infos.size > 1) {
+                infos.sortedBy { info ->
+                    val name = info.name.lowercase(Locale.ROOT)
+                    if (name.startsWith("c2.android.") || name.startsWith("omx.google.")) 0 else 1
+                }
+            } else {
+                infos
+            }
+        }
+        val audioBufferProvider = DefaultAudioTrackBufferSizeProvider.Builder()
+            .setMinPcmBufferDurationUs(300_000)
+            .setMaxPcmBufferDurationUs(1_000_000)
+            .setPcmBufferMultiplicationFactor(4)
+            .build()
         val renderersFactory = object : DefaultRenderersFactory(ctx) {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink = DefaultAudioSink.Builder(context)
-                .setEnableFloatOutput(true)
-                .setEnableAudioTrackPlaybackParams(true)
+                // Keep 16-bit PCM output for universal compatibility with OEM AudioFlinger mixers
+                // and platform audiofx (float AudioTrack + audiofx causes static on 24-bit FLAC).
+                .setEnableFloatOutput(false)
+                .setEnableAudioTrackPlaybackParams(false)
+                .setAudioTrackBufferSizeProvider(audioBufferProvider)
                 .build()
         }
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector(flacSafeCodecSelector)
         val player = ExoPlayer.Builder(ctx, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(

@@ -19,7 +19,7 @@ enum class EqPreset(
     val bandGains: List<Float>,
     val bassBoost: Float,
     val virtualizer: Float,
-    /** Gentle loudness/headroom lift in 0.0f..1.0f mapped to 0..600 mB on LoudnessEnhancer. */
+    /** Gentle loudness/headroom lift in 0.0f..1.0f mapped to 0..300 mB on LoudnessEnhancer. */
     val loudnessBoost: Float = 0f
 ) {
     FLAT(

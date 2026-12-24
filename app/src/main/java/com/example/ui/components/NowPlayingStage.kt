@@ -992,9 +992,9 @@ internal fun StudioEqualizerPanel(
                         )
                         Text(
                             text = if (eqState.available) {
-                                "32-bit 浮点输出 · 硬件音效引擎已连接"
+                                "高兼容 PCM 输出 · 自动防破音已启用"
                             } else {
-                                "32-bit 浮点输出 · 播放后自动绑定音效"
+                                "高兼容 PCM 输出 · 播放后自动绑定音效"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.62f)
@@ -1095,7 +1095,7 @@ internal fun StudioEqualizerPanel(
         // Frequency band sliders
         eqState.bandLevels.forEachIndexed { idx, value ->
             val label = eqState.bandLabels.getOrElse(idx) { "${idx + 1}" }
-            val dbDisplay = ((value * 12f).roundToInt()).let { if (it > 0) "+${it}dB" else "${it}dB" }
+            val dbDisplay = ((value * 6f).roundToInt()).let { if (it > 0) "+${it}dB" else "${it}dB" }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

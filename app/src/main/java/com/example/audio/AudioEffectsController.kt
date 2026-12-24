@@ -163,17 +163,23 @@ object AudioEffectsController {
                 eq.enabled = cur.enabled
                 val range = eq.bandLevelRange
                 if (range.size >= 2) {
-                    val minMb = range[0].toInt()
-                    val maxMb = range[1].toInt()
+                    val deviceMinMb = range[0].toInt()
+                    val deviceMaxMb = range[1].toInt()
+                    // Cap effective swing to ±6 dB (±600 mB) so OEMs reporting ±15 dB never clip 0 dBFS FLACs.
+                    val safeMaxMb = minOf(deviceMaxMb, 600).coerceAtLeast(0)
+                    val safeMinMb = maxOf(deviceMinMb, -600).coerceAtMost(0)
                     val bands = eq.numberOfBands.toInt()
-                    for (i in 0 until bands) {
+                    val rawLevels = (0 until bands).map { i ->
                         val norm = cur.bandLevels.getOrElse(i) { 0f }.coerceIn(-1f, 1f)
-                        val level = if (norm >= 0f) {
-                            (norm * maxMb).roundToInt()
-                        } else {
-                            (-norm * minMb).roundToInt()
-                        }.coerceIn(minMb, maxMb)
-                        eq.setBandLevel(i.toShort(), level.toShort())
+                        if (norm >= 0f) (norm * safeMaxMb).roundToInt()
+                        else (-norm * safeMinMb).roundToInt()
+                    }
+                    // Automatic headroom preamp: shift down slightly when bands boost positively to prevent clipping.
+                    val positivePeak = rawLevels.maxOrNull()?.coerceAtLeast(0) ?: 0
+                    val headroomShift = (positivePeak * 0.55f).roundToInt()
+                    for (i in 0 until bands) {
+                        val compensated = (rawLevels[i] - headroomShift).coerceIn(deviceMinMb, deviceMaxMb)
+                        eq.setBandLevel(i.toShort(), compensated.toShort())
                     }
                 }
             }
@@ -182,7 +188,7 @@ object AudioEffectsController {
             bassBoost?.let { bb ->
                 bb.enabled = cur.enabled && cur.bassBoost > 0.01f
                 if (bb.strengthSupported) {
-                    bb.setStrength((cur.bassBoost * 1000f).roundToInt().coerceIn(0, 1000).toShort())
+                    bb.setStrength((cur.bassBoost * 650f).roundToInt().coerceIn(0, 650).toShort())
                 }
             }
         }
@@ -190,13 +196,16 @@ object AudioEffectsController {
             virtualizer?.let { v ->
                 v.enabled = cur.enabled && cur.virtualizer > 0.01f
                 if (v.strengthSupported) {
-                    v.setStrength((cur.virtualizer * 1000f).roundToInt().coerceIn(0, 1000).toShort())
+                    v.setStrength((cur.virtualizer * 800f).roundToInt().coerceIn(0, 800).toShort())
                 }
             }
         }
         runCatching {
             loudnessEnhancer?.let { le ->
-                val targetMb = (cur.loudnessBoost.coerceIn(0f, 1f) * 600f).roundToInt()
+                // Keep loudness lift gentle (max +3.0 dB) and reduce it automatically if heavy bass/EQ is already active.
+                val eqPeakNorm = cur.bandLevels.maxOrNull()?.coerceIn(0f, 1f) ?: 0f
+                val headroomScale = (1f - (cur.bassBoost * 0.35f + eqPeakNorm * 0.35f)).coerceIn(0.35f, 1f)
+                val targetMb = (cur.loudnessBoost.coerceIn(0f, 1f) * 300f * headroomScale).roundToInt()
                 le.setTargetGain(if (cur.enabled) targetMb else 0)
                 le.enabled = cur.enabled && targetMb > 10
             }
